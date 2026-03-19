@@ -1,0 +1,571 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>File Tools</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;700&family=Syne:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+  /* ── Reset & base ─────────────────────────────────────────────────────── */
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg:          #0d0f14;
+    --bg-card:     #13161e;
+    --bg-input:    #1a1d27;
+    --bg-hover:    #1f2333;
+    --border:      #252836;
+    --border-lit:  #353a52;
+    --accent:      #e8c84a;
+    --accent-dim:  #b89e35;
+    --accent-glow: rgba(232,200,74,0.12);
+    --green:       #4ecb91;
+    --red:         #e86b5a;
+    --orange:      #e8974a;
+    --blue:        #5a9ee8;
+    --text:        #d8dce8;
+    --text-dim:    #7a8099;
+    --text-faint:  #454860;
+    --radius:      8px;
+    --font-mono:   'JetBrains Mono', monospace;
+    --font-display:'Syne', sans-serif;
+  }
+
+  html, body { height: 100%; overflow: hidden; }
+
+  body {
+    font-family: var(--font-mono);
+    background: var(--bg);
+    color: var(--text);
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    user-select: none;
+  }
+
+  /* ── Titlebar ─────────────────────────────────────────────────────────── */
+  .titlebar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 40px;
+    padding: 0 16px;
+    background: #0a0c10;
+    border-bottom: 1px solid var(--border);
+    -webkit-app-region: drag;
+    flex-shrink: 0;
+  }
+  .titlebar-title {
+    font-family: var(--font-display);
+    font-weight: 800;
+    font-size: 13px;
+    letter-spacing: 0.12em;
+    color: var(--accent);
+    text-transform: uppercase;
+  }
+  .titlebar-controls {
+    display: flex;
+    gap: 8px;
+    -webkit-app-region: no-drag;
+  }
+  .win-btn {
+    width: 12px; height: 12px;
+    border-radius: 50%;
+    border: none;
+    cursor: pointer;
+    transition: opacity .15s;
+  }
+  .win-btn:hover { opacity: .75; }
+  .win-btn.close    { background: #e8695a; }
+  .win-btn.minimize { background: #e8c84a; }
+  .win-btn.maximize { background: #4ecb91; }
+
+  /* ── Tab bar ──────────────────────────────────────────────────────────── */
+  .tabs {
+    display: flex;
+    border-bottom: 1px solid var(--border);
+    background: #0a0c10;
+    flex-shrink: 0;
+  }
+  .tab {
+    padding: 12px 28px;
+    font-family: var(--font-display);
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--text-dim);
+    cursor: pointer;
+    border-bottom: 2px solid transparent;
+    transition: all .2s;
+    position: relative;
+  }
+  .tab:hover { color: var(--text); }
+  .tab.active {
+    color: var(--accent);
+    border-bottom-color: var(--accent);
+  }
+  .tab-icon { margin-right: 7px; font-size: 14px; }
+
+  /* ── Main layout ──────────────────────────────────────────────────────── */
+  .app-body {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    padding: 24px;
+    gap: 16px;
+  }
+
+  .panel { display: none; flex-direction: column; gap: 16px; flex: 1; overflow: hidden; }
+  .panel.active { display: flex; }
+
+  /* ── Cards ────────────────────────────────────────────────────────────── */
+  .card {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 18px 20px;
+  }
+  .card-label {
+    font-family: var(--font-display);
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin-bottom: 14px;
+  }
+
+  /* ── Directory picker ─────────────────────────────────────────────────── */
+  .dir-row {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+  }
+  .dir-input {
+    flex: 1;
+    background: var(--bg-input);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 10px 14px;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--text);
+    outline: none;
+    transition: border-color .2s;
+    cursor: default;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .dir-input.has-value { color: var(--text); }
+  .dir-input:not(.has-value) { color: var(--text-faint); }
+
+  /* ── Buttons ──────────────────────────────────────────────────────────── */
+  .btn {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-weight: 500;
+    border: none;
+    border-radius: var(--radius);
+    cursor: pointer;
+    padding: 10px 18px;
+    transition: all .15s;
+    white-space: nowrap;
+    letter-spacing: 0.03em;
+  }
+  .btn-ghost {
+    background: var(--bg-input);
+    color: var(--text-dim);
+    border: 1px solid var(--border);
+  }
+  .btn-ghost:hover { background: var(--bg-hover); color: var(--text); border-color: var(--border-lit); }
+
+  .btn-accent {
+    background: var(--accent);
+    color: #0d0f14;
+    font-weight: 700;
+  }
+  .btn-accent:hover { background: #f0d25a; }
+  .btn-accent:active { transform: scale(0.97); }
+  .btn-accent:disabled { background: var(--text-faint); color: var(--bg); cursor: not-allowed; transform: none; }
+
+  .btn-outline {
+    background: transparent;
+    color: var(--accent);
+    border: 1px solid var(--accent-dim);
+  }
+  .btn-outline:hover { background: var(--accent-glow); }
+
+  /* ── Options grid ─────────────────────────────────────────────────────── */
+  .options-grid {
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .toggle {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 9px 14px;
+    background: var(--bg-input);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    cursor: pointer;
+    transition: all .15s;
+    font-size: 12px;
+    color: var(--text-dim);
+  }
+  .toggle:hover { border-color: var(--border-lit); color: var(--text); }
+  .toggle.on {
+    background: var(--accent-glow);
+    border-color: var(--accent-dim);
+    color: var(--accent);
+  }
+  .toggle-dot {
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    background: var(--text-faint);
+    transition: background .15s;
+    flex-shrink: 0;
+  }
+  .toggle.on .toggle-dot { background: var(--accent); }
+
+  /* ── Actions row ──────────────────────────────────────────────────────── */
+  .actions {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+  }
+  .spacer { flex: 1; }
+
+  /* ── Log console ──────────────────────────────────────────────────────── */
+  .log-wrap {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    min-height: 0;
+  }
+  .log-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 16px;
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+  .log-title {
+    font-family: var(--font-display);
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--text-faint);
+  }
+  .log-stats {
+    display: flex;
+    gap: 14px;
+    font-size: 11px;
+  }
+  .stat { color: var(--text-dim); }
+  .stat span { font-weight: 700; }
+  .stat.ok   span { color: var(--green); }
+  .stat.skip span { color: var(--orange); }
+  .stat.err  span { color: var(--red); }
+
+  .log-scroll {
+    flex: 1;
+    overflow-y: auto;
+    padding: 12px 16px;
+    font-size: 11.5px;
+    line-height: 1.8;
+  }
+  .log-scroll::-webkit-scrollbar { width: 4px; }
+  .log-scroll::-webkit-scrollbar-track { background: transparent; }
+  .log-scroll::-webkit-scrollbar-thumb { background: var(--border-lit); border-radius: 2px; }
+
+  .log-entry { display: flex; gap: 10px; align-items: baseline; }
+  .log-icon  { width: 14px; flex-shrink: 0; text-align: center; }
+  .log-msg   { color: var(--text-dim); word-break: break-all; }
+
+  .log-entry.success .log-msg { color: var(--green); }
+  .log-entry.preview .log-msg { color: var(--blue); }
+  .log-entry.skip    .log-msg { color: var(--text-faint); }
+  .log-entry.warn    .log-msg { color: var(--orange); }
+  .log-entry.error   .log-msg { color: var(--red); }
+  .log-entry.info    .log-msg { color: var(--text-dim); }
+
+  .log-empty {
+    color: var(--text-faint);
+    font-size: 12px;
+    text-align: center;
+    padding: 32px 0;
+  }
+
+  /* ── Animate in ───────────────────────────────────────────────────────── */
+  @keyframes fadeUp {
+    from { opacity:0; transform: translateY(6px); }
+    to   { opacity:1; transform: translateY(0); }
+  }
+  .panel.active { animation: fadeUp .2s ease; }
+
+  /* ── Running pulse ────────────────────────────────────────────────────── */
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.4} }
+  .running { animation: pulse .9s infinite; pointer-events: none; }
+</style>
+</head>
+<body>
+
+<!-- Titlebar -->
+<div class="titlebar">
+  <div class="titlebar-title">⬡ File Tools</div>
+  <div class="titlebar-controls">
+    <button class="win-btn minimize" onclick="window.api.winMinimize()"></button>
+    <button class="win-btn maximize" onclick="window.api.winMaximize()"></button>
+    <button class="win-btn close"    onclick="window.api.winClose()"></button>
+  </div>
+</div>
+
+<!-- Tabs -->
+<div class="tabs">
+  <div class="tab active" data-tab="rename">
+    <span class="tab-icon">✦</span>Rename Files
+  </div>
+  <div class="tab" data-tab="move">
+    <span class="tab-icon">↑</span>Move Files Up
+  </div>
+</div>
+
+<!-- ── RENAME PANEL ──────────────────────────────────────────────────────── -->
+<div class="app-body">
+
+<div class="panel active" id="panel-rename">
+
+  <div class="card">
+    <div class="card-label">Directory</div>
+    <div class="dir-row">
+      <div class="dir-input" id="rename-path">No directory selected</div>
+      <button class="btn btn-ghost" onclick="pickDir('rename')">Browse…</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-label">Options</div>
+    <div class="options-grid">
+      <div class="toggle" id="rename-recursive" onclick="toggleOpt(this)">
+        <div class="toggle-dot"></div>Recursive
+      </div>
+      <div class="toggle on" id="rename-dryrun" onclick="toggleOpt(this)">
+        <div class="toggle-dot"></div>Dry Run (preview)
+      </div>
+    </div>
+  </div>
+
+  <div class="actions">
+    <button class="btn btn-outline" onclick="clearLog('rename')">Clear Log</button>
+    <div class="spacer"></div>
+    <button class="btn btn-accent" id="rename-run" onclick="runRename()">
+      Run Rename
+    </button>
+  </div>
+
+  <div class="log-wrap">
+    <div class="log-header">
+      <div class="log-title">Output Log</div>
+      <div class="log-stats">
+        <div class="stat ok">Renamed <span id="rename-stat-ok">—</span></div>
+        <div class="stat skip">Skipped <span id="rename-stat-skip">—</span></div>
+        <div class="stat err">Errors <span id="rename-stat-err">—</span></div>
+      </div>
+    </div>
+    <div class="log-scroll" id="rename-log">
+      <div class="log-empty">Select a directory and click Run Rename.</div>
+    </div>
+  </div>
+
+</div><!-- /panel-rename -->
+
+<!-- ── MOVE PANEL ───────────────────────────────────────────────────────── -->
+<div class="panel" id="panel-move">
+
+  <div class="card">
+    <div class="card-label">Directory</div>
+    <div class="dir-row">
+      <div class="dir-input" id="move-path">No directory selected</div>
+      <button class="btn btn-ghost" onclick="pickDir('move')">Browse…</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-label">Options</div>
+    <div class="options-grid">
+      <div class="toggle" id="move-recursive" onclick="toggleOpt(this)">
+        <div class="toggle-dot"></div>Recursive
+      </div>
+      <div class="toggle on" id="move-dryrun" onclick="toggleOpt(this)">
+        <div class="toggle-dot"></div>Dry Run (preview)
+      </div>
+      <div class="toggle" id="move-deleteempty" onclick="toggleOpt(this)">
+        <div class="toggle-dot"></div>Delete Empty Dir
+      </div>
+    </div>
+  </div>
+
+  <div class="actions">
+    <button class="btn btn-outline" onclick="clearLog('move')">Clear Log</button>
+    <div class="spacer"></div>
+    <button class="btn btn-accent" id="move-run" onclick="runMove()">
+      Run Move
+    </button>
+  </div>
+
+  <div class="log-wrap">
+    <div class="log-header">
+      <div class="log-title">Output Log</div>
+      <div class="log-stats">
+        <div class="stat ok">Moved <span id="move-stat-ok">—</span></div>
+        <div class="stat skip">Skipped <span id="move-stat-skip">—</span></div>
+        <div class="stat err">Errors <span id="move-stat-err">—</span></div>
+      </div>
+    </div>
+    <div class="log-scroll" id="move-log">
+      <div class="log-empty">Select a directory and click Run Move.</div>
+    </div>
+  </div>
+
+</div><!-- /panel-move -->
+
+</div><!-- /app-body -->
+
+<script>
+  // ── State ──────────────────────────────────────────────────────────────────
+  const state = { rename: { dir: null }, move: { dir: null } };
+
+  // ── Tabs ───────────────────────────────────────────────────────────────────
+  document.querySelectorAll('.tab').forEach(tab => {
+    tab.addEventListener('click', () => {
+      document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+      document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+      tab.classList.add('active');
+      document.getElementById(`panel-${tab.dataset.tab}`).classList.add('active');
+    });
+  });
+
+  // ── Toggle options ─────────────────────────────────────────────────────────
+  function toggleOpt(el) { el.classList.toggle('on'); }
+  function isOn(id) { return document.getElementById(id).classList.contains('on'); }
+
+  // ── Directory picker ───────────────────────────────────────────────────────
+  async function pickDir(tool) {
+    const dir = await window.api.pickDirectory();
+    if (!dir) return;
+    state[tool].dir = dir;
+    const el = document.getElementById(`${tool}-path`);
+    el.textContent = dir;
+    el.classList.add('has-value');
+  }
+
+  // ── Log rendering ──────────────────────────────────────────────────────────
+  const icons = {
+    success: '✓', preview: '›', skip: '–', warn: '!', error: '✕', info: '·'
+  };
+
+  function renderLog(containerId, entries) {
+    const container = document.getElementById(containerId);
+    if (!entries || entries.length === 0) {
+      container.innerHTML = '<div class="log-empty">No files processed.</div>';
+      return;
+    }
+    container.innerHTML = entries.map(e => `
+      <div class="log-entry ${e.type}">
+        <span class="log-icon">${icons[e.type] || '·'}</span>
+        <span class="log-msg">${escHtml(e.msg)}</span>
+      </div>
+    `).join('');
+    container.scrollTop = container.scrollHeight;
+  }
+
+  function setStats(prefix, a, b, c) {
+    document.getElementById(`${prefix}-stat-ok`).textContent   = a;
+    document.getElementById(`${prefix}-stat-skip`).textContent = b;
+    document.getElementById(`${prefix}-stat-err`).textContent  = c;
+  }
+
+  function clearLog(tool) {
+    document.getElementById(`${tool}-log`).innerHTML =
+      '<div class="log-empty">Log cleared.</div>';
+    setStats(tool, '—', '—', '—');
+  }
+
+  function escHtml(s) {
+    return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  }
+
+  // ── Run Rename ─────────────────────────────────────────────────────────────
+  async function runRename() {
+    if (!state.rename.dir) {
+      alert('Please select a directory first.');
+      return;
+    }
+    const btn = document.getElementById('rename-run');
+    btn.classList.add('running');
+    btn.textContent = 'Running…';
+    btn.disabled = true;
+
+    try {
+      const result = await window.api.renameFiles({
+        dirPath:   state.rename.dir,
+        recursive: isOn('rename-recursive'),
+        dryRun:    isOn('rename-dryrun'),
+      });
+      renderLog('rename-log', result.log);
+      setStats('rename', result.renamed, result.skipped, result.errors);
+    } catch (e) {
+      document.getElementById('rename-log').innerHTML =
+        `<div class="log-entry error"><span class="log-icon">✕</span><span class="log-msg">${e.message}</span></div>`;
+    } finally {
+      btn.classList.remove('running');
+      btn.textContent = 'Run Rename';
+      btn.disabled = false;
+    }
+  }
+
+  // ── Run Move ───────────────────────────────────────────────────────────────
+  async function runMove() {
+    if (!state.move.dir) {
+      alert('Please select a directory first.');
+      return;
+    }
+    const btn = document.getElementById('move-run');
+    btn.classList.add('running');
+    btn.textContent = 'Running…';
+    btn.disabled = true;
+
+    try {
+      const result = await window.api.moveFilesUp({
+        dirPath:     state.move.dir,
+        recursive:   isOn('move-recursive'),
+        dryRun:      isOn('move-dryrun'),
+        deleteEmpty: isOn('move-deleteempty'),
+      });
+      renderLog('move-log', result.log);
+      setStats('move', result.moved, result.skipped, result.errors);
+    } catch (e) {
+      document.getElementById('move-log').innerHTML =
+        `<div class="log-entry error"><span class="log-icon">✕</span><span class="log-msg">${e.message}</span></div>`;
+    } finally {
+      btn.classList.remove('running');
+      btn.textContent = 'Run Move';
+      btn.disabled = false;
+    }
+  }
+</script>
+</body>
+</html>
